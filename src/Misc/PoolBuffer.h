@@ -1,13 +1,8 @@
 #pragma once
-#include "ConstExpr.h"
 #include <boost/pool/singleton_pool.hpp>
 #include <cstdint>
 
 namespace misc {
-struct PoolTag {};
-
-using MemPool = boost::singleton_pool<PoolTag, MEM_POOL_CHUNK>;
-
 class PoolBuffer {
 public:
     PoolBuffer();

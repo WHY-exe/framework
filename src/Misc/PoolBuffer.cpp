@@ -1,7 +1,11 @@
 #include "PoolBuffer.h"
+#include "ConstExpr.h"
 #include <stdexcept>
 
 namespace misc {
+struct PoolTag {};
+using MemPool = boost::singleton_pool<PoolTag, MEM_POOL_CHUNK>;
+
 PoolBuffer::PoolBuffer()
 	: buffer_(MemPool::malloc()) {
 }

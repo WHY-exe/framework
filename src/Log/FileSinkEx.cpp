@@ -25,7 +25,7 @@ SPDLOG_INLINE FileSinkEx<Mutex>::FileSinkEx(
 	EncryptionConfig		   enc_config)
 	: basic_file_sink<Mutex>(enc_config.GetFileName(), truncate, event_handlers) {
 	if (enc_config) {
-		aes_ = std::make_unique<AES>(enc_config.GetKey(), enc_config.GetIV());
+		aes_ = std::make_unique<encrypt::AES>(enc_config.GetKey(), enc_config.GetIV());
 	}
 }
 
@@ -37,7 +37,7 @@ SPDLOG_INLINE void FileSinkEx<Mutex>::sink_it_(const details::log_msg& msg) {
 	memory_buf_t ouput_buf;
 	if (aes_ != nullptr) {
 		auto input_size = formatted.size();
-		ouput_buf.resize(AES::GetRequireBufferSize(input_size));
+		ouput_buf.resize(encrypt::AES::GetRequireBufferSize(input_size));
 		auto ret = aes_->Encrypt(
 			gsl::span<const uint8_t>((uint8_t*)formatted.data(), input_size), gsl::span<uint8_t>((uint8_t*)ouput_buf.data(), ouput_buf.size()));
 		if (!ret) {

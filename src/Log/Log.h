@@ -6,7 +6,7 @@
 
 #ifndef SPDLOG_NO_SOURCE_LOC
 #	define LOGGER_CALL(logger, level, ...) \
-		(logger)->log(spdlog::source_loc{ OBFUSCATED(__FILE__), __LINE__, SPDLOG_FUNCTION }, level, __VA_ARGS__)
+		(logger)->log(spdlog::source_loc{ "REDARTED", __LINE__, SPDLOG_FUNCTION }, level, __VA_ARGS__)
 #else
 #	define LOGGER_CALL(logger, level, ...) \
 		(logger)->log(spdlog::source_loc{}, level, __VA_ARGS__)

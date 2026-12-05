@@ -27,7 +27,7 @@ public:
 	// tell whether the io_context is stopped
 	bool IsStop() const noexcept;
 
-	inline operator Context&() {
+	inline explicit operator Context&() {
 		return ioCtx_;
 	}
 

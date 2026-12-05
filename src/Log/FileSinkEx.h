@@ -39,7 +39,7 @@ private:
 		const file_event_handlers& event_handlers,
 		EncryptionConfig enc_config);
 
-	std::unique_ptr<AES> aes_;
+	std::unique_ptr<encrypt::AES> aes_;
 };
 
 using FileSinkExMt = FileSinkEx<std::mutex>;
