@@ -59,7 +59,5 @@ set_target_properties(${PROJECT_NAME}
         FOLDER  "Demos"
 )
 
-include(${PROJECT_SOURCE_DIR}/../cmake/UtilityTargets.cmake)
-install(TARGETS ${PROJECT_NAME}
-    DESTINATION ${INSTALL_DIR_NO_PREFIX}
-)
+include(${PROJECT_SOURCE_DIR}/../cmake/SymbolUtilities.cmake)
+AddSymbolUtilities(${PROJECT_NAME})
