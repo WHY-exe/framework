@@ -23,6 +23,14 @@ target_include_directories(${PROJECT_NAME}
         ${PROJECT_SOURCE_DIR}
 )
 
+# --- Embedded RSA log public key ---------------------------------------------
+# `key.pem.h` is generated from log_public.pem so the writer can embed the public
+# key instead of loading it at runtime. See cmake/LogKeyHeader.cmake.
+set(LOG_KEY_DIR "${CMAKE_SOURCE_DIR}/out/keys-${PROJECT_VERSION}" CACHE PATH "Directory containing log_public.pem and log_private.pem")
+
+include(${CMAKE_SOURCE_DIR}/cmake/LogKeyHeader.cmake)
+AddLogKeyHeader(${PROJECT_NAME} KEY_DIR "${LOG_KEY_DIR}")
+
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
         ADV::Obfuscator

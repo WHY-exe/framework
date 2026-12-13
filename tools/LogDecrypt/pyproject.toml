@@ -13,6 +13,7 @@ dependencies = ["cryptography>=43.0"]
 logcrypt = "logcrypt.cli:main"
 logcrypt-keygen = "logcrypt.keygen:main"
 logcrypt-decrypt = "logcrypt.decrypt:main"
+logcrypt-embed = "logcrypt.embed:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/logcrypt"]

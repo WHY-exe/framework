@@ -2,6 +2,7 @@
 #include <boost/asio/ip/tcp.hpp>
 #include "Log/Log.h"
 #include "Misc/DumpClient.h"
+#include "key.pem.h"
 
 int main() {
     using tcp = boost::asio::ip::tcp;
@@ -10,7 +11,7 @@ int main() {
 
     Log::Config config;
     config.encryptEnable = true;
-    config.encryptPublicKey = "keys/log_public.pem";
+    config.encryptPublicKey = log_key::k_publc_pem;
     Log::Init(config);
 
     LOGI("hello world");

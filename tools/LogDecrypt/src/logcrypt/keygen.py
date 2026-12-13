@@ -36,6 +36,39 @@ def _write_public(path: Path, key: rsa.RSAPrivateKey) -> None:
     )
 
 
+def _load_private(path: Path) -> rsa.RSAPrivateKey:
+    key = serialization.load_pem_private_key(path.read_bytes(), password=None)
+    if not isinstance(key, rsa.RSAPrivateKey):
+        msg = f"{path} is not an RSA private key"
+        raise ValueError(msg)
+    return key
+
+
+def _ensure_pair(out_dir: Path, private_path: Path, public_path: Path) -> int | None:
+    """Keep an existing pair, or return None when a new pair must be generated."""
+    has_private = private_path.exists()
+    has_public = public_path.exists()
+    if has_private and has_public:
+        print(f"logcrypt-keygen: key pair already present in {out_dir}")
+        return 0
+    if has_private:
+        try:
+            key = _load_private(private_path)
+        except (OSError, TypeError, ValueError) as error:
+            print(f"logcrypt-keygen: {error}", file=sys.stderr)
+            return 1
+        _write_public(public_path, key)
+        print(f"derived public key from existing private key: {public_path}")
+        return 0
+    if has_public:
+        print(
+            "logcrypt-keygen: private key is missing; generating a new pair "
+            "(logs written with the previous public key can no longer be decrypted)",
+            file=sys.stderr,
+        )
+    return None
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="logcrypt-keygen",
@@ -50,6 +83,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="RSA modulus size (default: 3072)",
     )
     parser.add_argument("--force", action="store_true", help="overwrite existing key files")
+    parser.add_argument(
+        "--ensure",
+        action="store_true",
+        help="create a missing private/public file while keeping a complete pair intact",
+    )
     return parser
 
 
@@ -58,11 +96,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     private_path = args.out_dir / _PRIVATE_NAME
     public_path = args.out_dir / _PUBLIC_NAME
-    existing = [path for path in (private_path, public_path) if path.exists()]
-    if existing and not args.force:
-        names = ", ".join(str(path) for path in existing)
-        print(f"logcrypt-keygen: refusing to overwrite {names} (use --force)", file=sys.stderr)
-        return 1
+
+    if args.ensure and not args.force:
+        result = _ensure_pair(args.out_dir, private_path, public_path)
+        if result is not None:
+            return result
+    elif not args.force:
+        existing = [path for path in (private_path, public_path) if path.exists()]
+        if existing:
+            names = ", ".join(str(path) for path in existing)
+            print(f"logcrypt-keygen: refusing to overwrite {names} (use --force)", file=sys.stderr)
+            return 1
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     key = rsa.generate_private_key(public_exponent=65537, key_size=args.bits)

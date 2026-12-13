@@ -5,11 +5,12 @@ from __future__ import annotations
 import sys
 from typing import Sequence
 
-from . import decrypt, keygen
+from . import decrypt, embed, keygen
 
 _COMMANDS = {
     "keygen": (keygen.main, "generate the RSA key pair used for log encryption"),
     "decrypt": (decrypt.main, "decrypt a log file with the RSA private key"),
+    "embed": (embed.main, "embed the RSA public key into a C++ header"),
 }
 
 
