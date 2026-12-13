@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "logcrypt"
+version = "1.0.0"
+description = "Key generation and decryption tools for framework encrypted logs"
+requires-python = ">=3.10"
+dependencies = ["cryptography>=43.0"]
+
+[project.scripts]
+logcrypt = "logcrypt.cli:main"
+logcrypt-keygen = "logcrypt.keygen:main"
+logcrypt-decrypt = "logcrypt.decrypt:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/logcrypt"]

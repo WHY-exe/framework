@@ -27,7 +27,7 @@ public:
 		bool					   rotate_on_open = false,
 		const file_event_handlers& event_handlers = {},
 		bool					   encrypt_enable = false,
-		std::string				   encryption_key = "");
+		std::string				   public_key	  = "");
 
 protected:
 	void sink_it_(const details::log_msg& msg) override;
@@ -35,13 +35,15 @@ protected:
 
 private:
 	RotationFileSinkEx(
-		std::size_t max_size,
-		std::size_t max_files,
-		bool rotate_on_open,
+		std::size_t				   max_size,
+		std::size_t				   max_files,
+		bool					   rotate_on_open,
 		const file_event_handlers& event_handlers,
-		EncryptionConfig enc_config);
+		EncryptionConfig		   enc_config);
 
 	std::unique_ptr<encrypt::AES> aes_;
+	std::size_t					  size_limit_ = 0;
+	std::string					  header_;
 };
 
 using RotationFileSinkExMt = RotationFileSinkEx<std::mutex>;
@@ -62,9 +64,9 @@ inline std::shared_ptr<logger> rotating_logger_ex_mt(
 	bool					   rotate_on_open = false,
 	const file_event_handlers& event_handlers = {},
 	bool					   encrypt_enable = false,
-	std::string				   encryption_key = "") {
+	std::string				   public_key	  = "") {
 	return Factory::template create<sinks::RotationFileSinkExMt>(
-		logger_name, filename, max_file_size, max_files, rotate_on_open, event_handlers, encrypt_enable, std::move(encryption_key));
+		logger_name, filename, max_file_size, max_files, rotate_on_open, event_handlers, encrypt_enable, std::move(public_key));
 }
 
 template <typename Factory = spdlog::synchronous_factory>
@@ -76,8 +78,8 @@ inline std::shared_ptr<logger> rotating_logger_ex_st(
 	bool					   rotate_on_open = false,
 	const file_event_handlers& event_handlers = {},
 	bool					   encrypt_enable = false,
-	std::string				   encryption_key = "") {
+	std::string				   public_key	  = "") {
 	return Factory::template create<sinks::RotationFileSinkExSt>(
-		logger_name, filename, max_file_size, max_files, rotate_on_open, event_handlers, encrypt_enable, std::move(encryption_key));
+		logger_name, filename, max_file_size, max_files, rotate_on_open, event_handlers, encrypt_enable, std::move(public_key));
 }
 } // namespace spdlog

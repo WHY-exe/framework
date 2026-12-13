@@ -2,16 +2,13 @@
 setlocal
 
 set "SCRIPT_DIR=%~dp0"
-set "VENV_DIR=%SCRIPT_DIR%.venv"
-set "PYTHON=%VENV_DIR%\Scripts\python.exe"
 
-if not exist "%PYTHON%" (
-    python -m venv "%VENV_DIR%"
-    if errorlevel 1 exit /b %errorlevel%
-
-    "%PYTHON%" -m pip install -r "%SCRIPT_DIR%requirements.txt"
-    if errorlevel 1 exit /b %errorlevel%
+where uv >nul 2>nul
+if errorlevel 1 (
+    echo logcrypt: uv is required but was not found on PATH >&2
+    echo Install it from https://docs.astral.sh/uv/getting-started/installation/
+    exit /b 1
 )
 
-"%PYTHON%" "%SCRIPT_DIR%LogDecrypt.py" %*
+uv run --project "%SCRIPT_DIR%." --quiet logcrypt %*
 exit /b %errorlevel%

@@ -1,15 +1,23 @@
 #include "Aes.h"
 #include "SSLErr.h"
 #include <limits>
+#include <utility>
 
 namespace encrypt {
 
 using namespace boost::system;
 
-AES::AES(std::string key, std::string iv)
+Result<AES> AES::Make(std::string key, std::string iv) {
+	if (key.size() != k_key_size || iv.size() != k_iv_size) {
+		return MAKE_EC_V(sslerr::MakeEc(sslerr::Errc::invalid_argument),
+			"AES-256-CBC requires a 32-byte key and a 16-byte iv");
+	}
+	return AES(std::move(key), std::move(iv));
+}
+
+AES::AES(std::string key, std::string iv) noexcept
 	: key_(std::move(key))
 	, iv_(std::move(iv)) {
-	key_.resize(32, '\0');
 }
 
 Result<gsl::span<uint8_t>> AES::Encrypt(gsl::span<const uint8_t> input, gsl::span<uint8_t> output) {
@@ -30,7 +38,7 @@ Result<gsl::span<uint8_t>> AES::Encrypt(gsl::span<const uint8_t> input, gsl::spa
 	const int input_size = static_cast<int>(input.size());
 	int		  len		 = 0;
 	int		  total		 = 0;
-	if (EVP_EncryptInit_ex(ctx_.Ctx(), cipher, nullptr, (uint8_t*)key_.c_str(), (uint8_t*)iv_.c_str()) != 1) {
+	if (EVP_EncryptInit_ex(ctx_.Ctx(), cipher, nullptr, (uint8_t*)key_.data(), (uint8_t*)iv_.data()) != 1) {
 		return MAKE_EC(sslerr::ConsumeError());
 	}
 	if (EVP_EncryptUpdate(ctx_.Ctx(), output.data(), &len, input.data(), input_size) != 1) {
@@ -61,7 +69,7 @@ Result<gsl::span<uint8_t>> AES::Decrypt(gsl::span<const uint8_t> input, gsl::spa
 	const int input_size = static_cast<int>(input.size());
 	int		  len		 = 0;
 	int		  total		 = 0;
-	if (EVP_DecryptInit_ex(ctx_.Ctx(), cipher, nullptr, (uint8_t*)key_.c_str(), (uint8_t*)iv_.c_str()) != 1) {
+	if (EVP_DecryptInit_ex(ctx_.Ctx(), cipher, nullptr, (uint8_t*)key_.data(), (uint8_t*)iv_.data()) != 1) {
 		return MAKE_EC(sslerr::ConsumeError());
 	}
 	if (EVP_DecryptUpdate(ctx_.Ctx(), output.data(), &len, input.data(), input_size) != 1) {

@@ -3,7 +3,6 @@
 #include <spdlog/spdlog.h>
 #include <boost/filesystem.hpp>
 
-
 #ifndef SPDLOG_NO_SOURCE_LOC
 #	define LOGGER_CALL(logger, level, ...) \
 		(logger)->log(spdlog::source_loc{ "REDARTED", __LINE__, SPDLOG_FUNCTION }, level, __VA_ARGS__)
@@ -60,10 +59,11 @@ public:
 		bool		enableRotate  = false;
 		std::size_t maxSize		  = 10 * 1024;
 		std::size_t maxFiles	  = 3;
-		bool 		enctyptEnable = false;
-		std::string encrptKey 	  = "";
-		path		logPath		  = OBFUSCATED("logs/default.log");
-		std::string pattern		  = OBFUSCATED("[%Y-%m-%d %H:%M:%S.%e][%L][%s:%#] %v");
+		bool		encryptEnable = false;
+		// PEM text or a path to a PEM RSA public key used to wrap the per-run AES key.
+		std::string encryptPublicKey = "";
+		path		logPath			 = OBFUSCATED("logs/default.log");
+		std::string pattern			 = OBFUSCATED("[%Y-%m-%d %H:%M:%S.%e][%L][%s:%#] %v");
 	};
 
 	static void Init(const Config& logConfig);

@@ -2,7 +2,6 @@
 #include "Misc/Macro.h"
 #include <openssl/evp.h>
 
-
 namespace encrypt {
 
 class EVPCtx {
@@ -10,8 +9,9 @@ public:
 	EVPCtx() noexcept;
 	~EVPCtx() noexcept;
 
-	DEFAULT_COPY_CTOR(EVPCtx);
-	DEFAULT_MOVE_CTOR(EVPCtx);
+	DEL_COPY_CTOR(EVPCtx)
+	EVPCtx(EVPCtx&& other) noexcept;
+	EVPCtx& operator=(EVPCtx&& other) noexcept;
 
 	EVP_CIPHER_CTX* Ctx() noexcept;
 

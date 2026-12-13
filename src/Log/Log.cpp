@@ -22,9 +22,9 @@ void Log::Init(const Config& logConfig) {
 	if (logConfig.enableFile) {
 		spdlog::sink_ptr file_sink = nullptr;
 		if (logConfig.enableRotate) {
-			file_sink = std::make_shared<spdlog::sinks::RotationFileSinkExMt>(logConfig.logPath.string(), logConfig.maxSize, logConfig.maxFiles, false, spdlog::file_event_handlers{}, logConfig.enctyptEnable, logConfig.encrptKey);
+			file_sink = std::make_shared<spdlog::sinks::RotationFileSinkExMt>(logConfig.logPath.string(), logConfig.maxSize, logConfig.maxFiles, false, spdlog::file_event_handlers{}, logConfig.encryptEnable, logConfig.encryptPublicKey);
 		} else {
-			file_sink = std::make_shared<spdlog::sinks::FileSinkExMt>(logConfig.logPath.string(), false, spdlog::file_event_handlers{}, logConfig.enctyptEnable, logConfig.encrptKey);
+			file_sink = std::make_shared<spdlog::sinks::FileSinkExMt>(logConfig.logPath.string(), false, spdlog::file_event_handlers{}, logConfig.encryptEnable, logConfig.encryptPublicKey);
 		}
 		file_sink->set_pattern(logConfig.pattern);
 		file_sink->set_level(logConfig.logLevel);

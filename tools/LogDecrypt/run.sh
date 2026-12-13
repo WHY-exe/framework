@@ -2,12 +2,11 @@
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-VENV_DIR="$SCRIPT_DIR/.venv"
-PYTHON="$VENV_DIR/bin/python"
 
-if [ ! -x "$PYTHON" ]; then
-    python3 -m venv "$VENV_DIR"
-    "$PYTHON" -m pip install -r "$SCRIPT_DIR/requirements.txt"
+if ! command -v uv >/dev/null 2>&1; then
+    echo "logcrypt: uv is required but was not found on PATH" >&2
+    echo "Install it from https://docs.astral.sh/uv/getting-started/installation/" >&2
+    exit 1
 fi
 
-exec "$PYTHON" "$SCRIPT_DIR/LogDecrypt.py" "$@"
+exec uv run --project "$SCRIPT_DIR" --quiet logcrypt "$@"

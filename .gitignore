@@ -12,3 +12,6 @@ out/
 __pycache__/
 .omo/
 .venv/
+# generated log-encryption keys and encrypted logs
+/keys/
+/logs/

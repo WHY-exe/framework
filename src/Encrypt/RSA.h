@@ -1,17 +1,36 @@
 #pragma once
-#include "EVPCtx.h"
+#include "Misc/Error.h"
+#include "Misc/Macro.h"
+
+#include <openssl/evp.h>
+#include <cstdint>
 #include <gsl/span>
 #include <string>
 
-#include "Misc/Error.h"
-
 namespace encrypt {
+
+// Thin RSA-OAEP(SHA-256) wrapper used to wrap the per-run AES log key.
+// `pem` is either a public key (Encrypt) or a private key (Decrypt).
 class RSA {
 public:
-	Result<gsl::span<uint8_t>> Encrypt(std::string pub_key, gsl::span<const uint8_t> input, gsl::span<uint8_t> output);
-	Result<gsl::span<uint8_t>> Decrypt(std::string pri_key, gsl::span<const uint8_t> input, gsl::span<uint8_t> output);
+	// Parses PEM text without throwing; inspect the result for parse errors.
+	static Result<RSA> Make(const std::string& pem);
+
+	~RSA() noexcept;
+
+	DEL_COPY_CTOR(RSA)
+	RSA(RSA&& other) noexcept;
+	RSA& operator=(RSA&& other) noexcept;
+
+	Result<std::string> Encrypt(gsl::span<const uint8_t> plaintext) const;
+	Result<std::string> Decrypt(gsl::span<const uint8_t> ciphertext) const;
+
+	// Size of the RSA ciphertext in bytes; zero when no key is loaded.
+	size_t CiphertextSize() const noexcept;
 
 private:
-    EVPCtx ctx_;
+	explicit RSA(EVP_PKEY* key) noexcept;
+
+	EVP_PKEY* key_ = nullptr;
 };
 } //namespace encrypt

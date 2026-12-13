@@ -7,10 +7,11 @@
 
 namespace sslerr {
 
-enum class Errc: char {
+enum class Errc : char {
 	operation_failed = 1,
 	buffer_too_small,
 	invalid_context,
+	invalid_argument,
 };
 
 class OpensslErrorCategory final : public boost::system::error_category {
@@ -48,6 +49,8 @@ public:
 				return "SSL output buffer too small";
 			case Errc::invalid_context:
 				return "SSL evp context invalid";
+			case Errc::invalid_argument:
+				return "invalid argument";
 			default:
 				return "unknown SSL error";
 		}

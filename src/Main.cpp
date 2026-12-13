@@ -9,8 +9,8 @@ int main() {
     dmphelper::Client::Instancitiate(DMP_PATH("./dmp"));
 
     Log::Config config;
-    config.enctyptEnable = true;
-    config.encrptKey = "1234567890123456";
+    config.encryptEnable = true;
+    config.encryptPublicKey = "keys/log_public.pem";
     Log::Init(config);
 
     LOGI("hello world");
