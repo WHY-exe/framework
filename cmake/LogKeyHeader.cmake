@@ -9,6 +9,7 @@
 # public key is compiled into the writer and the private key is the only way to
 # decrypt its logs, so a missing file on either side is repaired at build time
 # with `logcrypt keygen --ensure`. `uv` must be on PATH.
+include_guard()
 
 function(AddLogKeyHeader target)
     if (NOT TARGET "${target}")

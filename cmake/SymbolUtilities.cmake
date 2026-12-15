@@ -3,6 +3,7 @@
 # AddSymbolUtilities(<target>) attaches dump_syms as a POST_BUILD step of the
 # target and adds install() rules for the target, its debug info, and the
 # generated .sym file. Requires PROJECT_VERSION and CMAKE_INSTALL_PREFIX.
+include_guard()
 
 set(ARCH )
 if (WIN32)

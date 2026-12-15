@@ -46,10 +46,8 @@ target_link_libraries(${PROJECT_NAME}
         tl::expected
 )
 
-# setting up compile flags
-set_property(TARGET ${PROJECT_NAME} APPEND_STRING
-    PROPERTY COMPILE_FLAGS ${PROJECT_COMPILE_FLAG}
-)
+include(${CMAKE_SOURCE_DIR}/cmake/CompilerOptions.cmake)
+AddBuildOptions(${PROJECT_NAME})
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES
