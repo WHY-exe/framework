@@ -16,7 +16,7 @@ set(CMAKE_VISIBILITY_INLINES_HIDDEN 1)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 # msvc compile option
-if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
+if(MSVC)
     # set debug compile option
     if (POLICY CMP0141)
         cmake_policy(SET CMP0141 NEW)
@@ -29,6 +29,16 @@ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
         string(REGEX REPLACE "/MD" "/MT" CMAKE_CXX_FLAGS${config} "${CMAKE_CXX_FLAGS${config}}")
         string(REGEX REPLACE "/MD" "/MT" CMAKE_C_FLAGS${config} "${CMAKE_C_FLAGS${config}}")
     endforeach()
+    add_compile_options(/utf-8)
+else()
+    # align 16KB so for android
+    if (ANDROID)
+        add_link_options(
+            -Wl,-z,max-page-size=16384,
+            # Align TLS (thread-local storage) sections to 16 KB to prevent crashes in __emutls_get_address
+            -Wl,-z,common-page-size=16384
+        )
+    endif()
 endif()
 
 if (WIN32 AND NOT BUILD_FOR_XP)

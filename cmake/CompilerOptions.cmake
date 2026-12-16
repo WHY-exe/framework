@@ -3,23 +3,22 @@ include_guard()
 # Options that should apply to every target in the extension subtree,
 # including the vendored libraries. Keep this list limited to compatibility
 # and binary-interface options rather than warnings.
-if(MSVC)
-    add_compile_options(/utf-8)
-else()
-    add_compile_options(
-        -fvisibility=hidden
-        $<$<COMPILE_LANGUAGE:CXX>:-fvisibility-inlines-hidden>
-        $<$<COMPILE_LANGUAGE:OBJCXX>:-fvisibility-inlines-hidden>
-    )
-    # align 16KB so for android
-    if (ANDROID)
-        add_link_options(
-            -Wl,-z,max-page-size=16384,
-            # Align TLS (thread-local storage) sections to 16 KB to prevent crashes in __emutls_get_address
-            -Wl,-z,common-page-size=16384
-        )
-    endif()
-endif()
+# if(MSVC)
+#     add_compile_options(/utf-8)
+# else()
+#     add_compile_options(
+#         -fvisibility=hidden
+#         $<$<OR<$<COMPILE_LANGUAGE:CXX>,$<COMPILE_LANGUAGE:OBJCXX>>:-fvisibility-inlines-hidden>
+#     )
+#     # align 16KB so for android
+#     if (ANDROID)
+#         add_link_options(
+#             -Wl,-z,max-page-size=16384,
+#             # Align TLS (thread-local storage) sections to 16 KB to prevent crashes in __emutls_get_address
+#             -Wl,-z,common-page-size=16384
+#         )
+#     endif()
+# endif()
 
 # Add options specific to an extension target. Keeping these target-local
 # prevents warning policy and Android linker options from leaking into the
