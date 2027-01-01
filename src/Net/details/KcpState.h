@@ -1,7 +1,10 @@
 #pragma once
 
 #include "../KcpListener.h"
+#include "KcpFec.h"
 #include "KcpHandshake.h"
+#include "KcpReceiveQueue.h"
+#include "KcpSendQueue.h"
 
 #include <ikcp.h>
 
@@ -18,23 +21,9 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <vector>
 
 namespace net::detail {
 using KcpExecutor = boost::asio::strand<boost::asio::io_context::executor_type>;
-
-struct KcpSendOperation {
-	KcpSocket::SendHandler handler;
-	std::size_t			   bytes			  = 0;
-	std::size_t			   segments_remaining = 0;
-	std::size_t			   pending_datagrams  = 0;
-	bool				   completed		  = false;
-};
-
-struct KcpReceiveOperation {
-	boost::asio::mutable_buffer buffer;
-	KcpSocket::ReceiveHandler	handler;
-};
 
 struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	using Udp			   = boost::asio::ip::udp;
@@ -57,12 +46,9 @@ struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	void StartClientReceive();
 	void Update();
 	void DrainMessages();
-	void Input(const char* data, std::size_t size);
+	bool Input(const char* data, std::size_t size);
+	bool InputKcp(const char* data, std::size_t size);
 	void HandleKcpOutput(const char* data, std::size_t size);
-	void CompleteOutput(const std::vector<std::shared_ptr<KcpSendOperation>>& operations,
-		const boost::system::error_code&									  error);
-	void CompleteSend(const std::shared_ptr<KcpSendOperation>& operation,
-		const boost::system::error_code&					   error);
 	void Close(const boost::system::error_code& reason = {});
 
 	KcpExecutor														executor;
@@ -72,6 +58,7 @@ struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	Udp::endpoint													remote;
 	std::uint32_t													conversation;
 	KcpOptions														options;
+	KcpFec															fec;
 	bool															transportConnecting = false;
 	bool															transportReady		= false;
 	bool															clientSide			= false;
@@ -83,9 +70,8 @@ struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	std::function<void()>											onClosed;
 	std::function<void(const std::shared_ptr<KcpSocketState>&)>		onEstablished;
 	std::array<char, 65536>											receiveBuffer{};
-	std::deque<KcpReceiveOperation>									receiveOperations;
-	std::deque<std::shared_ptr<KcpSendOperation>>					sendOperations;
-	std::map<std::uint32_t, std::weak_ptr<KcpSendOperation>>		sentSegments;
+	KcpReceiveQueue													receiveQueue;
+	KcpSendQueue													sendQueue;
 	std::atomic_bool												open{ true };
 	ikcpcb*															kcp = nullptr;
 };
@@ -115,5 +101,5 @@ struct KcpListenerState : std::enable_shared_from_this<KcpListenerState> {
 };
 
 bool ValidKcpOptions(const KcpOptions& options);
-void ConfigureKcp(const std::shared_ptr<KcpSocketState>& state);
+bool ConfigureKcp(const std::shared_ptr<KcpSocketState>& state);
 } // namespace net::detail

@@ -1,5 +1,7 @@
+#include "InvokeHandler.h"
 #include "KcpState.h"
 
+#include <fec.h>
 #include <ikcp.h>
 
 #include <boost/asio/bind_executor.hpp>
@@ -47,23 +49,32 @@ void KcpListenerState::HandleDatagram(const Udp::endpoint& remote, const char* d
 	if (!open.load() || size < 24) {
 		return;
 	}
-	const auto conversation = ikcp_getconv(data);
-	auto	   peer_entry	= peers.find(remote);
+	const bool fec_packet = KcpFec::IsFecPacket(data, size);
+	auto	   peer_entry = peers.find(remote);
 	if (peer_entry != peers.end()) {
 		auto peer = peer_entry->second;
-		if (peer && peer->conversation == conversation) {
+		if (peer && (fec_packet || (size >= 24 && peer->conversation == ikcp_getconv(data)))) {
 			peer->Input(data, size);
 		}
 		return;
 	}
+	const char* kcp_data = data;
+	if (fec_packet) {
+		// A data shard keeps the KCP header after the FEC header. Parity shards
+		// cannot identify a new peer and are accepted only after its data shard.
+		if (size < 8 + 24 || static_cast<std::uint8_t>(data[4]) != FEC_TYPE_DATA) {
+			return;
+		}
+		kcp_data += 8;
+	}
+	const auto conversation = ikcp_getconv(kcp_data);
 	if (peers.size() >= options.maxSessions) {
 		return;
 	}
 
 	auto peer	 = std::make_shared<KcpSocketState>(executor, conversation, options, false);
 	peer->remote = remote;
-	ConfigureKcp(peer);
-	if (!peer->kcp || ikcp_input(peer->kcp, data, static_cast<long>(size)) != 0) {
+	if (!ConfigureKcp(peer)) {
 		peer->Close();
 		return;
 	}
@@ -97,6 +108,10 @@ void KcpListenerState::HandleDatagram(const Udp::endpoint& remote, const char* d
 		}
 	};
 	peers.emplace(remote, peer);
+	if (!peer->Input(data, size)) {
+		peer->Close(boost::system::errc::make_error_code(boost::system::errc::protocol_error));
+		return;
+	}
 	peer->StartUpdate();
 	peer->StartHandshakeTimeout();
 	if (peer->open.load()) {
@@ -109,9 +124,7 @@ void KcpListenerState::AcceptPeer(const std::shared_ptr<KcpSocketState>& peer) {
 	if (!acceptHandlers.empty()) {
 		auto handler = std::move(acceptHandlers.front());
 		acceptHandlers.pop_front();
-		if (handler) {
-			handler({}, std::move(socket));
-		}
+		InvokeHandler(handler, boost::system::error_code{}, std::move(socket));
 	} else {
 		accepted.push_back(std::move(socket));
 	}
@@ -128,9 +141,7 @@ void KcpListenerState::Close(const boost::system::error_code& reason) {
 	auto pending_accepts = std::move(acceptHandlers);
 	acceptHandlers.clear();
 	for (auto& handler : pending_accepts) {
-		if (handler) {
-			handler(closeReason, KcpSocket{});
-		}
+		InvokeHandler(handler, closeReason, KcpSocket{});
 	}
 	auto queued_peers = std::move(accepted);
 	accepted.clear();

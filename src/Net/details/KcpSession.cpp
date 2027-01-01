@@ -1,3 +1,4 @@
+#include "InvokeHandler.h"
 #include "KcpState.h"
 
 #include <boost/asio/bind_executor.hpp>
@@ -17,29 +18,28 @@ IUINT32 CurrentMilliseconds() {
 	return static_cast<IUINT32>(elapsed);
 }
 
-void NotifyPendingReceives(const std::shared_ptr<KcpSocketState>& state,
-	const boost::system::error_code&							  error) {
-	auto pending = std::move(state->receiveOperations);
-	state->receiveOperations.clear();
-	for (auto& operation : pending) {
-		if (operation.handler) {
-			operation.handler(error, 0);
-		}
-	}
-}
 } // namespace
 
 bool ValidKcpOptions(const KcpOptions& options) {
 	return options.maxSessions != 0 && options.maxMessageSize != 0 &&
 		options.maxMessageSize <= k_max_message_size && options.updateIntervalMs >= 10 &&
 		options.updateIntervalMs <= 5000 && options.sendWindow > 0 && options.receiveWindow > 0 &&
-		options.handshakeTimeoutMs >= 100 && options.handshakeTimeoutMs <= 60000;
+		options.handshakeTimeoutMs >= 100 && options.handshakeTimeoutMs <= 60000 &&
+		((options.fecDataShards == 0 && options.fecParityShards == 0) ||
+			(options.fecDataShards > 0 && options.fecParityShards > 0 &&
+				options.fecDataShards <= 255 && options.fecParityShards <= 255 &&
+				options.fecDataShards + options.fecParityShards <= 256));
 }
 
-void ConfigureKcp(const std::shared_ptr<KcpSocketState>& state) {
+bool ConfigureKcp(const std::shared_ptr<KcpSocketState>& state) {
 	state->kcp = ikcp_create(state->conversation, state.get());
 	if (!state->kcp) {
-		return;
+		return false;
+	}
+	if (!state->fec.IsValid()) {
+		ikcp_release(state->kcp);
+		state->kcp = nullptr;
+		return false;
 	}
 	ikcp_setoutput(state->kcp, [](const char* data, int size, ikcpcb*, void* user) {
 		auto* socket = static_cast<KcpSocketState*>(user);
@@ -49,6 +49,7 @@ void ConfigureKcp(const std::shared_ptr<KcpSocketState>& state) {
 	ikcp_nodelay(state->kcp, state->options.nodelay, state->options.updateIntervalMs,
 		state->options.fastResend, state->options.disableCongestionControl);
 	ikcp_wndsize(state->kcp, state->options.sendWindow, state->options.receiveWindow);
+	return true;
 }
 
 KcpSocketState::KcpSocketState(KcpExecutor executor_, std::uint32_t conversation_,
@@ -58,6 +59,7 @@ KcpSocketState::KcpSocketState(KcpExecutor executor_, std::uint32_t conversation
 	, handshakeTimer(executor)
 	, conversation(conversation_)
 	, options(options_)
+	, fec(options_.fecDataShards, options_.fecParityShards)
 	, clientSide(clientSide_)
 	, handshake(
 		  clientSide_,
@@ -98,27 +100,19 @@ void KcpSocketState::StartUpdate() {
 
 void KcpSocketState::BeginConnect(ConnectHandler handler) {
 	if (!open.load() || !kcp || !transportReady) {
-		if (handler) {
-			handler(closeReason ? closeReason : boost::asio::error::not_connected);
-		}
+		InvokeHandler(handler, closeReason ? closeReason : boost::asio::error::not_connected);
 		return;
 	}
 	if (!clientSide) {
-		if (handler) {
-			handler(boost::asio::error::not_connected);
-		}
+		InvokeHandler(handler, boost::asio::error::not_connected);
 		return;
 	}
 	if (established) {
-		if (handler) {
-			handler(boost::asio::error::already_connected);
-		}
+		InvokeHandler(handler, boost::asio::error::already_connected);
 		return;
 	}
 	if (handshake.started()) {
-		if (handler) {
-			handler(boost::system::errc::make_error_code(boost::system::errc::operation_in_progress));
-		}
+		InvokeHandler(handler, boost::system::errc::make_error_code(boost::system::errc::operation_in_progress));
 		return;
 	}
 	if (handler) {
@@ -155,9 +149,7 @@ void KcpSocketState::Establish() {
 	handshakeTimer.cancel(ignored);
 	if (clientSide) {
 		auto handler = std::move(connectHandler);
-		if (handler) {
-			handler({});
-		}
+		InvokeHandler(handler, boost::system::error_code{});
 	} else if (onEstablished) {
 		auto callback = std::move(onEstablished);
 		callback(shared_from_this());
@@ -211,16 +203,13 @@ void KcpSocketState::DrainMessages() {
 			handshake.Handle(message);
 			continue;
 		}
-		if (receiveOperations.empty()) {
+		if (receiveQueue.empty()) {
 			return;
 		}
-		auto& operation = receiveOperations.front();
+		const auto& operation = receiveQueue.front();
 		if (static_cast<std::size_t>(size) > operation.buffer.size()) {
-			auto handler = std::move(operation.handler);
-			receiveOperations.pop_front();
-			if (handler) {
-				handler(boost::system::errc::make_error_code(boost::system::errc::message_size), 0);
-			}
+			receiveQueue.CompleteFront(
+				boost::system::errc::make_error_code(boost::system::errc::message_size), 0);
 			continue;
 		}
 		auto*	  destination = static_cast<char*>(operation.buffer.data());
@@ -228,125 +217,68 @@ void KcpSocketState::DrainMessages() {
 		if (received < 0) {
 			return;
 		}
-		auto handler = std::move(operation.handler);
-		receiveOperations.pop_front();
-		if (handler) {
-			handler({}, static_cast<std::size_t>(received));
-		}
+		receiveQueue.CompleteFront({}, static_cast<std::size_t>(received));
 	}
 }
 
-void KcpSocketState::Input(const char* data, std::size_t size) {
-	if (!open.load() || !kcp || size > static_cast<std::size_t>(std::numeric_limits<long>::max())) {
-		return;
+bool KcpSocketState::Input(const char* data, std::size_t size) {
+	if (!open.load() || !kcp) {
+		return false;
 	}
-	if (ikcp_input(kcp, data, static_cast<long>(size)) == 0) {
+	if (fec.IsFecPacket(data, size)) {
+		const auto result = fec.Decode(data, size, CurrentMilliseconds(),
+			[this](const std::uint8_t* packet, std::size_t packetSize) {
+				InputKcp(reinterpret_cast<const char*>(packet), packetSize);
+				return 0;
+			});
+		if (result < 0) {
+			Close(boost::system::errc::make_error_code(boost::system::errc::io_error));
+		}
+		return result == 0;
+	}
+	return InputKcp(data, size);
+}
+
+bool KcpSocketState::InputKcp(const char* data, std::size_t size) {
+	if (size > static_cast<std::size_t>(std::numeric_limits<long>::max())) {
+		return false;
+	}
+	const bool accepted = ikcp_input(kcp, data, static_cast<long>(size)) == 0;
+	if (accepted) {
 		Update();
 	}
+	return accepted;
 }
 
 void KcpSocketState::HandleKcpOutput(const char* data, std::size_t size) {
 	if (!open.load() || !kcp || !output) {
 		return;
 	}
-	for (auto it = sentSegments.begin(); it != sentSegments.end();) {
-		if (static_cast<std::int32_t>(it->first - kcp->snd_una) < 0) {
-			it = sentSegments.erase(it);
-		} else {
-			++it;
-		}
-	}
+	auto operations = sendQueue.TrackOutput(data, size, kcp->snd_una);
 
-	// KCP output consists of 24-byte segment headers. Track first transmissions
-	// by sequence number so each async_send completes after all of its fragments'
-	// local UDP sends finish; repeated sequence numbers are retransmissions.
-	auto read_u32 = [](const char* bytes) {
-		return static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[0])) |
-			(static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[1])) << 8U) |
-			(static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[2])) << 16U) |
-			(static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[3])) << 24U);
-	};
-	constexpr std::size_t						   k_segment_header_size = 24;
-	constexpr std::uint8_t						   k_push_command		 = 81;
-	std::vector<std::shared_ptr<KcpSendOperation>> operations;
-	std::size_t									   offset = 0;
-	while (size - offset >= k_segment_header_size) {
-		const auto* segment		 = data + offset;
-		const auto	segment_size = static_cast<std::size_t>(read_u32(segment + 20));
-		if (segment_size > size - offset - k_segment_header_size) {
-			break;
-		}
-		if (static_cast<std::uint8_t>(segment[4]) == k_push_command) {
-			const auto						  sequence = read_u32(segment + 12);
-			auto							  sent	   = sentSegments.find(sequence);
-			std::shared_ptr<KcpSendOperation> operation;
-			if (sent != sentSegments.end()) {
-				operation = sent->second.lock();
-			} else {
-				auto pending = std::find_if(sendOperations.begin(), sendOperations.end(),
-					[](const auto& candidate) { return !candidate->completed && candidate->segments_remaining != 0; });
-				if (pending != sendOperations.end()) {
-					operation = *pending;
-					--operation->segments_remaining;
-					sentSegments.emplace(sequence, operation);
-				}
+	auto	   weak				  = weak_from_this();
+	auto	   pending_operations = std::make_shared<std::vector<std::shared_ptr<KcpSendOperation>>>(std::move(operations));
+	const auto result			  = fec.Encode(data, size,
+					[weak, pending_operations](const std::uint8_t* packet, std::size_t packetSize) {
+			auto state = weak.lock();
+			if (!state || !state->open.load() || !state->output) {
+				return -1;
 			}
-			if (operation && !operation->completed &&
-				std::find(operations.begin(), operations.end(), operation) == operations.end()) {
-				operations.push_back(std::move(operation));
+			for (const auto& operation : *pending_operations) {
+				++operation->pending_datagrams;
 			}
-		}
-		offset += k_segment_header_size + segment_size;
-	}
-
-	for (const auto& operation : operations) {
-		++operation->pending_datagrams;
-	}
-	std::weak_ptr<KcpSocketState> weak = shared_from_this();
-	output(data, size, [weak, operations = std::move(operations)](const boost::system::error_code& error) {
-		if (auto state = weak.lock()) {
-			state->CompleteOutput(operations, error);
-		}
-	});
-}
-
-void KcpSocketState::CompleteOutput(
-	const std::vector<std::shared_ptr<KcpSendOperation>>& operations,
-	const boost::system::error_code&					  error) {
-	if (!open.load()) {
-		return;
-	}
-	if (error) {
-		for (const auto& operation : operations) {
-			CompleteSend(operation, error);
-		}
+			state->output(reinterpret_cast<const char*>(packet), packetSize,
+							[weak, pending_operations](const boost::system::error_code& error) {
+					if (auto output_state = weak.lock()) {
+						output_state->sendQueue.CompleteOutput(*pending_operations, error);
+					}
+				});
+			return 0;
+		});
+	if (result != 0) {
+		const auto error = boost::system::errc::make_error_code(boost::system::errc::io_error);
+		sendQueue.CompleteOutput(*pending_operations, error);
 		Close(error);
-		return;
-	}
-	for (const auto& operation : operations) {
-		if (operation->completed || operation->pending_datagrams == 0) {
-			continue;
-		}
-		--operation->pending_datagrams;
-		if (operation->segments_remaining == 0 && operation->pending_datagrams == 0) {
-			CompleteSend(operation, {});
-		}
-	}
-}
-
-void KcpSocketState::CompleteSend(const std::shared_ptr<KcpSendOperation>& operation,
-	const boost::system::error_code&									   error) {
-	if (operation->completed) {
-		return;
-	}
-	operation->completed = true;
-	auto pending		 = std::find(sendOperations.begin(), sendOperations.end(), operation);
-	if (pending != sendOperations.end()) {
-		sendOperations.erase(pending);
-	}
-	auto handler = std::move(operation->handler);
-	if (handler) {
-		handler(error, error ? 0 : operation->bytes);
 	}
 }
 
@@ -365,24 +297,13 @@ void KcpSocketState::Close(const boost::system::error_code& reason) {
 		ikcp_release(kcp);
 		kcp = nullptr;
 	}
-	NotifyPendingReceives(shared_from_this(), closeReason);
+	receiveQueue.FailAll(closeReason);
 	ConnectHandler pending_connect;
 	pending_connect.swap(connectHandler);
 	if (pending_connect) {
 		pending_connect(closeReason);
 	}
-	auto pending_sends = std::move(sendOperations);
-	sendOperations.clear();
-	sentSegments.clear();
-	for (auto& operation : pending_sends) {
-		if (!operation->completed) {
-			operation->completed = true;
-			auto handler		 = std::move(operation->handler);
-			if (handler) {
-				handler(closeReason, 0);
-			}
-		}
-	}
+	sendQueue.FailAll(closeReason);
 	std::function<void()> on_closed_callback;
 	on_closed_callback.swap(onClosed);
 	if (on_closed_callback) {

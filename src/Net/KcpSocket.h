@@ -30,6 +30,10 @@ struct KcpOptions {
 	int			nodelay					 = 1;
 	int			fastResend				 = 2;
 	int			disableCongestionControl = 1;
+	// Set both values to positive numbers to enable Reed-Solomon FEC packets.
+	// Their sum must not exceed 256.
+	std::size_t fecDataShards	= 0;
+	std::size_t fecParityShards = 0;
 	// Maximum time allowed for the KCP handshake, on both client and listener peers.
 	int handshakeTimeoutMs = 5000;
 };

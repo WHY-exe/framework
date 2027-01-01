@@ -1,4 +1,5 @@
 #include "KcpListener.h"
+#include "details/InvokeHandler.h"
 #include "details/KcpState.h"
 
 #include <boost/asio/dispatch.hpp>
@@ -46,9 +47,7 @@ Result<KcpListener> KcpListener::Listen(boost::asio::io_context& context,
 
 void KcpListener::async_accept(AcceptHandler handler) {
 	if (!state_) {
-		if (handler) {
-			handler(boost::asio::error::operation_aborted, KcpSocket{});
-		}
+		detail::InvokeHandler(handler, boost::asio::error::operation_aborted, KcpSocket{});
 		return;
 	}
 	auto state = state_;
@@ -57,12 +56,12 @@ void KcpListener::async_accept(AcceptHandler handler) {
 			return;
 		}
 		if (!state->open.load()) {
-			handler(state->closeReason ? state->closeReason : boost::asio::error::operation_aborted,
-				KcpSocket{});
+			detail::InvokeHandler(handler,
+				state->closeReason ? state->closeReason : boost::asio::error::operation_aborted, KcpSocket{});
 		} else if (!state->accepted.empty()) {
 			auto peer = std::move(state->accepted.front());
 			state->accepted.pop_front();
-			handler({}, std::move(peer));
+			detail::InvokeHandler(handler, boost::system::error_code{}, std::move(peer));
 		} else {
 			state->acceptHandlers.push_back(std::move(handler));
 		}
