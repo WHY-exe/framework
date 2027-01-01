@@ -71,7 +71,7 @@ void KcpSocket::async_connect(const Udp::endpoint& remote, ConnHandler handler) 
 			}
 			return;
 		}
-		if (state->transportConnecting || state->transportReady || state->handshakeStarted || state->established) {
+		if (state->transportConnecting || state->transportReady || state->handshake.started() || state->established) {
 			if (handler) {
 				handler(state->established ? boost::asio::error::already_connected : boost::system::errc::make_error_code(boost::system::errc::operation_in_progress));
 			}

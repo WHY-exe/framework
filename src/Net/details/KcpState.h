@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../KcpListener.h"
+#include "KcpHandshake.h"
 
 #include <ikcp.h>
 
@@ -52,8 +53,6 @@ struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	void StartUpdate();
 	void BeginConnect(ConnectHandler handler);
 	void StartHandshakeTimeout();
-	void SendHandshakeMessage(std::uint8_t type);
-	void HandleHandshakeMessage(const std::vector<std::uint8_t>& message);
 	void Establish();
 	void StartClientReceive();
 	void Update();
@@ -76,10 +75,8 @@ struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	bool															transportConnecting = false;
 	bool															transportReady		= false;
 	bool															clientSide			= false;
-	bool															handshakeStarted	= false;
-	bool															handshakeNonceKnown = false;
 	bool															established			= false;
-	std::uint64_t													handshakeNonce		= 0;
+	KcpHandshake													handshake;
 	ConnectHandler													connectHandler;
 	boost::system::error_code										closeReason;
 	std::function<void(const char*, std::size_t, OutputCompletion)> output;

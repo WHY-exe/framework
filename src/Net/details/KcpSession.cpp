@@ -2,21 +2,14 @@
 
 #include <boost/asio/bind_executor.hpp>
 
-#include <algorithm>
 #include <chrono>
 #include <limits>
 #include <utility>
 
 namespace net::detail {
 namespace {
-using Clock												 = std::chrono::steady_clock;
-constexpr std::size_t				  k_max_message_size = 255U * (1400U - 24U);
-constexpr std::array<std::uint8_t, 4> k_handshake_magic{ 'K', 'C', 'P', '1' };
-constexpr std::uint8_t				  k_hello		   = 1;
-constexpr std::uint8_t				  k_challenge	   = 2;
-constexpr std::uint8_t				  k_confirm		   = 3;
-constexpr std::uint8_t				  k_ready		   = 4;
-constexpr std::size_t				  k_handshake_size = 13;
+using Clock								 = std::chrono::steady_clock;
+constexpr std::size_t k_max_message_size = 255U * (1400U - 24U);
 
 IUINT32 CurrentMilliseconds() {
 	static const auto start	  = Clock::now();
@@ -66,7 +59,19 @@ KcpSocketState::KcpSocketState(KcpExecutor executor_, std::uint32_t conversation
 	, conversation(conversation_)
 	, options(options_)
 	, clientSide(clientSide_)
-	, handshakeStarted(!clientSide_) {}
+	, handshake(
+		  clientSide_,
+		  [this](const std::vector<std::uint8_t>& message) {
+			  if (!open.load() || !kcp) {
+				  return;
+			  }
+			  if (ikcp_send(kcp, reinterpret_cast<const char*>(message.data()), static_cast<int>(message.size())) < 0) {
+				  Close(boost::system::errc::make_error_code(boost::system::errc::protocol_error));
+			  }
+		  },
+		  [this] { StartHandshakeTimeout(); },
+		  [this](const boost::system::error_code& error) { Close(error); },
+		  [this] { Establish(); }) {}
 
 KcpSocketState::~KcpSocketState() {
 	if (kcp) {
@@ -110,22 +115,16 @@ void KcpSocketState::BeginConnect(ConnectHandler handler) {
 		}
 		return;
 	}
-	if (handshakeStarted) {
+	if (handshake.started()) {
 		if (handler) {
 			handler(boost::system::errc::make_error_code(boost::system::errc::operation_in_progress));
 		}
 		return;
 	}
-	handshakeStarted = true;
 	if (handler) {
 		connectHandler = std::move(handler);
 	}
-	static std::atomic_uint64_t nonce_sequence{ 1 };
-	handshakeNonce = static_cast<std::uint64_t>(Clock::now().time_since_epoch().count()) ^
-		(nonce_sequence.fetch_add(1, std::memory_order_relaxed) << 1U) ^ conversation;
-	handshakeNonceKnown = true;
-	StartHandshakeTimeout();
-	SendHandshakeMessage(k_hello);
+	handshake.Begin(conversation);
 	if (open.load()) {
 		Update();
 	}
@@ -145,68 +144,6 @@ void KcpSocketState::StartHandshakeTimeout() {
 				}
 			}
 		}));
-}
-
-void KcpSocketState::SendHandshakeMessage(std::uint8_t type) {
-	if (!open.load() || !kcp) {
-		return;
-	}
-	std::vector<std::uint8_t> message(k_handshake_size);
-	std::copy(k_handshake_magic.begin(), k_handshake_magic.end(), message.begin());
-	message[4] = type;
-	for (std::size_t i = 0; i < sizeof(handshakeNonce); ++i) {
-		message[5 + i] = static_cast<std::uint8_t>(handshakeNonce >> (i * 8U));
-	}
-	if (ikcp_send(kcp, reinterpret_cast<const char*>(message.data()),
-			static_cast<int>(message.size())) < 0) {
-		Close(boost::system::errc::make_error_code(boost::system::errc::protocol_error));
-	}
-}
-
-void KcpSocketState::HandleHandshakeMessage(const std::vector<std::uint8_t>& message) {
-	if (message.size() != k_handshake_size ||
-		!std::equal(k_handshake_magic.begin(), k_handshake_magic.end(), message.begin())) {
-		Close(boost::system::errc::make_error_code(boost::system::errc::protocol_error));
-		return;
-	}
-	const auto	  type	= message[4];
-	std::uint64_t nonce = 0;
-	for (std::size_t i = 0; i < sizeof(nonce); ++i) {
-		nonce |= static_cast<std::uint64_t>(message[5 + i]) << (i * 8U);
-	}
-
-	if (clientSide) {
-		if (!handshakeStarted || nonce != handshakeNonce) {
-			Close(boost::system::errc::make_error_code(boost::system::errc::protocol_error));
-			return;
-		}
-		if (type == k_challenge) {
-			SendHandshakeMessage(k_confirm);
-		} else if (type == k_ready) {
-			Establish();
-		} else {
-			Close(boost::system::errc::make_error_code(boost::system::errc::protocol_error));
-		}
-		return;
-	}
-
-	if (type == k_hello) {
-		if (!handshakeNonceKnown) {
-			handshakeNonce		= nonce;
-			handshakeNonceKnown = true;
-			StartHandshakeTimeout();
-		}
-		if (handshakeNonce == nonce) {
-			SendHandshakeMessage(k_challenge);
-		}
-	} else if (type == k_confirm && handshakeNonceKnown && nonce == handshakeNonce) {
-		Establish();
-		if (open.load()) {
-			SendHandshakeMessage(k_ready);
-		}
-	} else {
-		Close(boost::system::errc::make_error_code(boost::system::errc::protocol_error));
-	}
 }
 
 void KcpSocketState::Establish() {
@@ -271,7 +208,7 @@ void KcpSocketState::DrainMessages() {
 				return;
 			}
 			message.resize(static_cast<std::size_t>(received));
-			HandleHandshakeMessage(message);
+			handshake.Handle(message);
 			continue;
 		}
 		if (receiveOperations.empty()) {
