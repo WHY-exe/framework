@@ -6,8 +6,6 @@
 #include <boost/asio/dispatch.hpp>
 #include <boost/asio/post.hpp>
 #include <boost/asio/strand.hpp>
-
-#include <algorithm>
 #include <utility>
 
 namespace net {

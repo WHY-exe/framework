@@ -8,6 +8,8 @@ project(project_wrapper LANGUAGES C CXX)
 # C++ standard
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+option(BUILD_TESTS "Build the smoke tests" OFF)
 # export symbols if specified
 set(CMAKE_CXX_VISIBILITY_PRESET     hidden)
 set(CMAKE_C_VISIBILITY_PRESET       hidden)
@@ -61,14 +63,10 @@ find_package(OpenGL REQUIRED)
 add_subdirectory(vendor)
 # cpp source dir
 add_subdirectory(src)
-# unit test option
-# option(DO_TEST "Whether compile unit test" on)
-# if(BUILD_TEST)
-#     message(STATUS "${PROJECT_NAME}: building unitest for the project")
-#     enable_testing()
-#     add_subdirectory(test)
-#     add_test(NAME unit_test COMMAND test_catch2)
-# endif()
+if(BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
 # copy compile_commands.json to SOURCE_DIR to enable clangd magic
 if (EXISTS "${CMAKE_BINARY_DIR}/compile_commands.json")
     file(COPY "${CMAKE_BINARY_DIR}/compile_commands.json" DESTINATION "${CMAKE_SOURCE_DIR}")
