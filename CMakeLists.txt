@@ -65,6 +65,7 @@ add_subdirectory(vendor)
 add_subdirectory(src)
 if(BUILD_TESTS)
     enable_testing()
+    add_subdirectory(vendor/catch2 EXCLUDE_FROM_ALL)
     add_subdirectory(tests)
 endif()
 # copy compile_commands.json to SOURCE_DIR to enable clangd magic
