@@ -1,5 +1,6 @@
 #pragma once
 #include "NameHelper.h"
+#include "Macro.h"
 #include <spdlog/fmt/bundled/format.h>
 #include <string>
 #include <tl/expected.hpp>

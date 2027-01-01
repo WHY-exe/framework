@@ -40,6 +40,7 @@ target_link_libraries(${PROJECT_NAME}
         Boost::thread
         breakpad_client
         Microsoft.GSL::GSL
+        kcp
         crypto
         ssl
         spdlog::spdlog
