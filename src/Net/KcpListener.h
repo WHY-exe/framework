@@ -16,11 +16,14 @@ namespace net {
 class KcpListener {
 public:
 	using Udp			= boost::asio::ip::udp;
+	using Executor		= KcpSocket::Executor;
 	using AcceptHandler = std::function<void(boost::system::error_code, KcpSocket)>;
 
 	// The accept callback is not an authentication boundary. Core KCP provides no
 	// encryption or authentication; validate an application handshake yourself.
 	static Result<KcpListener> Listen(boost::asio::io_context& context,
+		const Udp::endpoint& local, KcpOptions options = {});
+	static Result<KcpListener> Listen(const Executor& executor,
 		const Udp::endpoint& local, KcpOptions options = {});
 
 	KcpListener() = default;

@@ -1,5 +1,6 @@
 #include "KcpSocket.h"
 #include "details/InvokeHandler.h"
+#include "details/KcpClose.h"
 #include "details/KcpState.h"
 
 #include <boost/asio/bind_executor.hpp>
@@ -34,13 +35,18 @@ KcpSocket& KcpSocket::operator=(KcpSocket&& other) noexcept {
 }
 
 Result<KcpSocket> KcpSocket::Make(boost::asio::io_context& context, std::uint32_t conversation, KcpOptions options) {
+	return Make(Executor(context.get_executor()), conversation, options);
+}
+
+Result<KcpSocket> KcpSocket::Make(const Executor& executor,
+	std::uint32_t conversation, KcpOptions options) {
 	if (!detail::ValidKcpOptions(options)) {
 		return MAKE_EC_V(boost::system::errc::make_error_code(boost::system::errc::invalid_argument),
 			"invalid KCP options");
 	}
 	try {
-		auto executor = boost::asio::make_strand(context);
-		auto state	  = std::make_shared<detail::KcpSocketState>(executor, conversation, options, true);
+		auto strand = boost::asio::make_strand(executor);
+		auto state	= std::make_shared<detail::KcpSocketState>(std::move(strand), conversation, options, true);
 		return KcpSocket(std::move(state));
 	} catch (const boost::system::system_error& error) {
 		return MAKE_EC_V(error.code(), "creating KCP client state");
@@ -195,7 +201,7 @@ void KcpSocket::close() {
 		return;
 	}
 	auto state = std::move(state_);
-	boost::asio::dispatch(state->executor, [state] { state->Close(); });
+	detail::CloseSynchronously(std::move(state));
 }
 
 bool KcpSocket::is_open() const noexcept {

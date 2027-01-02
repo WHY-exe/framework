@@ -1,5 +1,6 @@
 #include "KcpListener.h"
 #include "details/InvokeHandler.h"
+#include "details/KcpClose.h"
 #include "details/KcpState.h"
 
 #include <boost/asio/dispatch.hpp>
@@ -29,13 +30,18 @@ KcpListener& KcpListener::operator=(KcpListener&& other) noexcept {
 
 Result<KcpListener> KcpListener::Listen(boost::asio::io_context& context,
 	const Udp::endpoint& local, KcpOptions options) {
+	return Listen(Executor(context.get_executor()), local, options);
+}
+
+Result<KcpListener> KcpListener::Listen(const Executor& executor,
+	const Udp::endpoint& local, KcpOptions options) {
 	if (!detail::ValidKcpOptions(options)) {
 		return MAKE_EC_V(boost::system::errc::make_error_code(boost::system::errc::invalid_argument),
 			"invalid KCP options");
 	}
 	try {
-		auto executor = boost::asio::make_strand(context);
-		auto state	  = std::make_shared<detail::KcpListenerState>(executor, local, options);
+		auto strand = boost::asio::make_strand(executor);
+		auto state	= std::make_shared<detail::KcpListenerState>(std::move(strand), local, options);
 		state->StartReceive();
 		return KcpListener(std::move(state));
 	} catch (const boost::system::system_error& error) {
@@ -73,7 +79,7 @@ void KcpListener::close() {
 		return;
 	}
 	auto state = std::move(state_);
-	boost::asio::dispatch(state->executor, [state] { state->Close(); });
+	detail::CloseSynchronously(std::move(state));
 }
 
 bool KcpListener::is_open() const noexcept {

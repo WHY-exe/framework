@@ -120,10 +120,12 @@ void KcpListenerState::HandleDatagram(const Udp::endpoint& remote, const char* d
 }
 
 void KcpListenerState::AcceptPeer(const std::shared_ptr<KcpSocketState>& peer) {
-	KcpSocket socket(peer);
+	KcpExecutionScope scope(this);
+	KcpSocket		  socket(peer);
 	if (!acceptHandlers.empty()) {
 		auto handler = std::move(acceptHandlers.front());
 		acceptHandlers.pop_front();
+		KcpExecutionScope peer_scope(peer.get());
 		InvokeHandler(handler, boost::system::error_code{}, std::move(socket));
 	} else {
 		accepted.push_back(std::move(socket));

@@ -141,6 +141,7 @@ void KcpSocketState::StartHandshakeTimeout() {
 }
 
 void KcpSocketState::Establish() {
+	KcpExecutionScope scope(this);
 	if (established || !open.load()) {
 		return;
 	}
@@ -184,6 +185,7 @@ void KcpSocketState::Update() {
 }
 
 void KcpSocketState::DrainMessages() {
+	KcpExecutionScope scope(this);
 	while (open.load() && kcp) {
 		const int size = ikcp_peeksize(kcp);
 		if (size < 0) {
@@ -289,6 +291,7 @@ void KcpSocketState::Close(const boost::system::error_code& reason) {
 	closeReason = reason ? reason : boost::asio::error::operation_aborted;
 	boost::system::error_code ignored;
 	timer.cancel(ignored);
+	handshakeTimer.cancel(ignored);
 	if (socket) {
 		socket->cancel(ignored);
 		socket->close(ignored);

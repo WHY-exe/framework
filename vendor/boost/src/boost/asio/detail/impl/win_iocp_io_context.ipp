@@ -123,6 +123,10 @@ void win_iocp_io_context::shutdown()
 {
   ::InterlockedExchange(&shutdown_, 1);
 
+	// Wake the private IOCP thread before joining it. Without this, the
+	// thread can remain blocked in GetQueuedCompletionStatus forever.
+	stop();
+
   if (timer_thread_.get())
   {
     LARGE_INTEGER timeout;

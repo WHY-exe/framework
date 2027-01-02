@@ -4,6 +4,7 @@ bool CallbackEchoAndBufferSize();
 bool FutureConnect();
 bool HandshakeTimeout();
 bool CoroutineEcho();
+bool ThreadPoolExecutor();
 
 TEST_CASE("callback echo and buffer size", "[kcp][callback]") {
 	REQUIRE(CallbackEchoAndBufferSize());
@@ -19,4 +20,8 @@ TEST_CASE("handshake timeout", "[kcp][timeout]") {
 
 TEST_CASE("coroutine echo", "[kcp][coroutine]") {
 	REQUIRE(CoroutineEcho());
+}
+
+TEST_CASE("thread pool executor", "[kcp][executor]") {
+	REQUIRE(ThreadPoolExecutor());
 }

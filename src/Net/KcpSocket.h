@@ -4,6 +4,7 @@
 
 #include <boost/asio/async_result.hpp>
 #include <boost/asio/buffer.hpp>
+#include <boost/asio/executor.hpp>
 #include <boost/asio/ip/udp.hpp>
 #include <boost/system/error_code.hpp>
 
@@ -46,6 +47,7 @@ struct KcpOptions {
 class KcpSocket {
 public:
 	using Udp			 = boost::asio::ip::udp;
+	using Executor		 = boost::asio::executor;
 	using SendHandler	 = std::function<void(boost::system::error_code, std::size_t)>;
 	using ReceiveHandler = std::function<void(boost::system::error_code, std::size_t)>;
 	using ConnHandler	 = std::function<void(boost::system::error_code)>;
@@ -53,6 +55,8 @@ public:
 	// Creates an unconnected KCP socket state. async_connect opens the UDP socket
 	// and completes the mandatory KCP handshake before application I/O is allowed.
 	static Result<KcpSocket> Make(boost::asio::io_context& context,
+		std::uint32_t conversation, KcpOptions options = {});
+	static Result<KcpSocket> Make(const Executor& executor,
 		std::uint32_t conversation, KcpOptions options = {});
 
 	KcpSocket() = default;

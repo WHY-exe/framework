@@ -23,7 +23,31 @@
 #include <memory>
 
 namespace net::detail {
-using KcpExecutor = boost::asio::strand<boost::asio::io_context::executor_type>;
+using KcpExecutor = boost::asio::strand<boost::asio::executor>;
+
+class KcpExecutionScope {
+public:
+	explicit KcpExecutionScope(const void* state) noexcept
+		: previous_(current) {
+		current = state;
+	}
+	~KcpExecutionScope() {
+		current = previous_;
+	}
+
+	KcpExecutionScope(const KcpExecutionScope&)			   = delete;
+	KcpExecutionScope& operator=(const KcpExecutionScope&) = delete;
+	KcpExecutionScope(KcpExecutionScope&&)				   = delete;
+	KcpExecutionScope& operator=(KcpExecutionScope&&)	   = delete;
+
+	static bool IsCurrent(const void* state) noexcept {
+		return current == state;
+	}
+
+private:
+	const void*							   previous_;
+	inline static thread_local const void* current = nullptr;
+};
 
 struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	using Udp			   = boost::asio::ip::udp;
