@@ -3,11 +3,14 @@
 #include "details/KcpClose.h"
 #include "details/KcpState.h"
 
+#include <algorithm>
 #include <boost/asio/bind_executor.hpp>
 #include <boost/asio/dispatch.hpp>
 #include <boost/asio/post.hpp>
 #include <boost/asio/strand.hpp>
+#include <new>
 #include <utility>
+#include <vector>
 
 namespace net {
 namespace {
@@ -35,7 +38,7 @@ KcpSocket& KcpSocket::operator=(KcpSocket&& other) noexcept {
 }
 
 Result<KcpSocket> KcpSocket::Make(boost::asio::io_context& context, std::uint32_t conversation, KcpOptions options) {
-	return Make(Executor(context.get_executor()), conversation, options);
+	return Make(Executor(context.get_executor()), conversation, std::move(options));
 }
 
 Result<KcpSocket> KcpSocket::Make(const Executor& executor,
@@ -46,7 +49,8 @@ Result<KcpSocket> KcpSocket::Make(const Executor& executor,
 	}
 	try {
 		auto strand = boost::asio::make_strand(executor);
-		auto state	= std::make_shared<detail::KcpSocketState>(std::move(strand), conversation, options, true);
+		auto state	= std::make_shared<detail::KcpSocketState>(
+			 std::move(strand), conversation, std::move(options), true);
 		return KcpSocket(std::move(state));
 	} catch (const boost::system::system_error& error) {
 		return MAKE_EC_V(error.code(), "creating KCP client state");
@@ -160,14 +164,33 @@ void KcpSocket::async_send(boost::asio::const_buffer buffer, SendHandler handler
 					boost::system::errc::make_error_code(boost::system::errc::message_size), 0);
 				return;
 			}
+			if (state->tls) {
+				try {
+					std::size_t segments = 0;
+					if (!state->tls->WriteMessage(
+							static_cast<const std::uint8_t*>(buffer.data()), buffer.size(), segments)) {
+						const auto error = KcpError();
+						detail::InvokeHandler(handler, error, 0);
+						state->Close(error);
+						return;
+					}
+					state->sendQueue.Enqueue(std::move(handler), buffer.size(), segments);
+					state->Update();
+				} catch (const std::bad_alloc&) {
+					detail::InvokeHandler(handler,
+						boost::system::errc::make_error_code(boost::system::errc::not_enough_memory), 0);
+				}
+				return;
+			}
 			const int result = ikcp_send(state->kcp,
 				static_cast<const char*>(buffer.data()), static_cast<int>(buffer.size()));
 			if (result < 0) {
 				detail::InvokeHandler(handler, KcpError(), 0);
 				return;
 			}
-			const auto mss = static_cast<std::size_t>(state->kcp->mss);
-			state->sendQueue.Enqueue(std::move(handler), buffer.size(), mss);
+			const auto mss		= static_cast<std::size_t>(state->kcp->mss);
+			const auto segments = std::max<std::size_t>(1, (buffer.size() + mss - 1) / mss);
+			state->sendQueue.Enqueue(std::move(handler), buffer.size(), segments);
 			state->Update();
 		});
 }

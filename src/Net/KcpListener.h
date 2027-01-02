@@ -19,8 +19,8 @@ public:
 	using Executor		= KcpSocket::Executor;
 	using AcceptHandler = std::function<void(boost::system::error_code, KcpSocket)>;
 
-	// The accept callback is not an authentication boundary. Core KCP provides no
-	// encryption or authentication; validate an application handshake yourself.
+	// With TLS PSK configured, accept completes only after the peer proves the
+	// shared key. Without TLS PSK, KCP's transport handshake is not authentication.
 	static Result<KcpListener> Listen(boost::asio::io_context& context,
 		const Udp::endpoint& local, KcpOptions options = {});
 	static Result<KcpListener> Listen(const Executor& executor,

@@ -14,7 +14,7 @@ KcpListenerState::KcpListenerState(KcpExecutor executor_, const Udp::endpoint& b
 	KcpOptions options_)
 	: executor(std::move(executor_))
 	, socket(executor)
-	, options(options_) {
+	, options(std::move(options_)) {
 	socket.open(bindTo.protocol());
 	socket.bind(bindTo);
 	local = socket.local_endpoint();

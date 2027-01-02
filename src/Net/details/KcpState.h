@@ -5,6 +5,7 @@
 #include "KcpHandshake.h"
 #include "KcpReceiveQueue.h"
 #include "KcpSendQueue.h"
+#include "KcpTlsHandler.h"
 
 #include <ikcp.h>
 
@@ -21,6 +22,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <vector>
 
 namespace net::detail {
 using KcpExecutor = boost::asio::strand<boost::asio::executor>;
@@ -67,6 +69,9 @@ struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	void BeginConnect(ConnectHandler handler);
 	void StartHandshakeTimeout();
 	void Establish();
+	void FinishEstablish();
+	bool QueueTlsPackets(const std::vector<KcpTlsHandler::Packet>& packets,
+		std::size_t*											   segmentCount = nullptr);
 	void StartClientReceive();
 	void Update();
 	void DrainMessages();
@@ -83,11 +88,13 @@ struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	std::uint32_t													conversation;
 	KcpOptions														options;
 	KcpFec															fec;
-	bool															transportConnecting = false;
-	bool															transportReady		= false;
-	bool															clientSide			= false;
-	bool															established			= false;
+	bool															transportConnecting	 = false;
+	bool															transportReady		 = false;
+	bool															clientSide			 = false;
+	bool															kcpHandshakeComplete = false;
+	bool															established			 = false;
 	KcpHandshake													handshake;
+	std::unique_ptr<KcpTlsHandler>									tls;
 	ConnectHandler													connectHandler;
 	boost::system::error_code										closeReason;
 	std::function<void(const char*, std::size_t, OutputCompletion)> output;

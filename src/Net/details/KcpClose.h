@@ -22,6 +22,7 @@ void CloseSynchronously(std::shared_ptr<State> state) {
 	auto completed	= completion->get_future();
 	state->executor.post([state = std::move(state), completion] {
 		try {
+			KcpExecutionScope scope(state.get());
 			state->Close();
 			state->executor.post([completion] {
 				completion->set_value();

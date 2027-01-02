@@ -30,7 +30,7 @@ KcpListener& KcpListener::operator=(KcpListener&& other) noexcept {
 
 Result<KcpListener> KcpListener::Listen(boost::asio::io_context& context,
 	const Udp::endpoint& local, KcpOptions options) {
-	return Listen(Executor(context.get_executor()), local, options);
+	return Listen(Executor(context.get_executor()), local, std::move(options));
 }
 
 Result<KcpListener> KcpListener::Listen(const Executor& executor,
@@ -41,7 +41,8 @@ Result<KcpListener> KcpListener::Listen(const Executor& executor,
 	}
 	try {
 		auto strand = boost::asio::make_strand(executor);
-		auto state	= std::make_shared<detail::KcpListenerState>(std::move(strand), local, options);
+		auto state	= std::make_shared<detail::KcpListenerState>(
+			 std::move(strand), local, std::move(options));
 		state->StartReceive();
 		return KcpListener(std::move(state));
 	} catch (const boost::system::system_error& error) {

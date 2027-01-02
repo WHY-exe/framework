@@ -7,13 +7,17 @@
 namespace net::detail {
 
 KcpSendQueue::Operation KcpSendQueue::Enqueue(KcpSocket::SendHandler handler,
-	std::size_t bytes, std::size_t mss) {
+	std::size_t bytes, std::size_t segments) {
 	auto operation				  = std::make_shared<KcpSendOperation>();
 	operation->handler			  = std::move(handler);
 	operation->bytes			  = bytes;
-	operation->segments_remaining = std::max<std::size_t>(1, (bytes + mss - 1) / mss);
+	operation->segments_remaining = std::max<std::size_t>(1, segments);
 	operations_.push_back(operation);
 	return operation;
+}
+
+void KcpSendQueue::IgnoreNextSegments(std::size_t segments) {
+	ignoredSegments_ += segments;
 }
 
 std::vector<KcpSendQueue::Operation> KcpSendQueue::TrackOutput(
@@ -28,6 +32,7 @@ std::vector<KcpSendQueue::Operation> KcpSendQueue::TrackOutput(
 	// KCP output consists of 24-byte segment headers. Track first transmissions
 	// by sequence number so each async_send completes after all of its fragments'
 	// local UDP sends finish; repeated sequence numbers are retransmissions.
+	// Untracked KCP/TLS handshake messages reserve sequence slots as well.
 	auto read_u32 = [](const char* bytes) {
 		return static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[0])) |
 			(static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[1])) << 8U) |
@@ -50,6 +55,9 @@ std::vector<KcpSendQueue::Operation> KcpSendQueue::TrackOutput(
 			Operation  operation;
 			if (sent != sentSegments_.end()) {
 				operation = sent->second.lock();
+			} else if (ignoredSegments_ != 0) {
+				--ignoredSegments_;
+				sentSegments_.emplace(sequence, Operation{});
 			} else {
 				auto pending = std::find_if(operations_.begin(), operations_.end(),
 					[](const auto& candidate) {
@@ -94,6 +102,7 @@ void KcpSendQueue::FailAll(const boost::system::error_code& error) {
 	auto pending = std::move(operations_);
 	operations_.clear();
 	sentSegments_.clear();
+	ignoredSegments_ = 0;
 	for (const auto& operation : pending) {
 		CompleteSend(operation, error);
 	}

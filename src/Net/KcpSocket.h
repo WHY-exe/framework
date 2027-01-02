@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <type_traits>
 #include <utility>
 
@@ -23,6 +24,7 @@ struct KcpListenerState;
 
 struct KcpOptions {
 	std::size_t maxSessions = 1024;
+	// Maximum application message body in bytes; TLS framing overhead is separate.
 	// KCP supports at most 255 default-MTU fragments per message.
 	std::size_t maxMessageSize			 = 256 * 1024;
 	int			updateIntervalMs		 = 20;
@@ -40,6 +42,11 @@ struct KcpOptions {
 	std::size_t fecParityShards = 0;
 	// Maximum time allowed for the KCP handshake, on both client and listener peers.
 	int handshakeTimeoutMs = 5000;
+	// Optional TLS 1.3 external PSK. Configure the same identity and key on both
+	// peers; leave both empty for plaintext KCP. tlsPsk is exactly 32 raw random
+	// bytes, not a password; identity is 1-128 bytes.
+	std::string tlsPskIdentity;
+	std::string tlsPsk;
 };
 
 // Message-oriented reliable socket over UDP/KCP. Handlers are invoked on the
