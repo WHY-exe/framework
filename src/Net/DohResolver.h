@@ -14,7 +14,6 @@
 #include <string>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 namespace net {
 namespace detail {
@@ -26,6 +25,8 @@ struct DohOptions {
 	std::string server = "cloudflare-dns.com";
 	std::string port   = "443";
 	std::string target = "/dns-query";
+	// Optional numeric address to connect to, while retaining server for TLS and Host.
+	std::string connectAddress;
 	// Optional PEM CA bundle; when empty, OpenSSL's default trust paths are used.
 	std::string				  caFile;
 	std::chrono::milliseconds timeout{ 10000 };
@@ -37,7 +38,7 @@ struct DohOptions {
 class DohResolver {
 public:
 	using Tcp			 = boost::asio::ip::tcp;
-	using Results		 = std::vector<Tcp::endpoint>;
+	using Results		 = Tcp::resolver::results_type;
 	using ResolveHandler = std::function<void(boost::system::error_code, Results)>;
 	using Executor		 = boost::asio::executor;
 

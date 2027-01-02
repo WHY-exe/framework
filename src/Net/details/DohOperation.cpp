@@ -82,9 +82,21 @@ void DohOperation::Abort() {
 }
 
 void DohOperation::ResolveDohServer() {
+	if (!state_->options.connectAddress.empty()) {
+		boost::system::error_code error;
+		const auto				  address = asio::ip::make_address(state_->options.connectAddress, error);
+		if (error) {
+			Finish(error);
+			return;
+		}
+		endpoints_.assign(1, Tcp::endpoint(address, state_->serverPort));
+		Connect();
+		return;
+	}
+
 	auto self = shared_from_this();
 	resolver_.async_resolve(state_->options.server, state_->options.port,
-		asio::bind_executor(strand_, [self](const boost::system::error_code& error, Tcp::resolver::results_type endpoints) {
+		asio::bind_executor(strand_, [self](const boost::system::error_code& error, const Tcp::resolver::results_type& endpoints) {
 			if (self->finished_) {
 				return;
 			}
@@ -92,7 +104,10 @@ void DohOperation::ResolveDohServer() {
 				self->Finish(error);
 				return;
 			}
-			self->endpoints_ = std::move(endpoints);
+			self->endpoints_.clear();
+			for (const auto& endpoint : endpoints) {
+				self->endpoints_.push_back(endpoint.endpoint());
+			}
 			self->Connect();
 		}));
 }
@@ -257,13 +272,26 @@ void DohOperation::Finish(const boost::system::error_code& error) {
 	if (finished_) {
 		return;
 	}
+	auto				 completion_error = error;
+	DohResolver::Results resolved;
+	if (!completion_error) {
+		try {
+			resolved = DohResolver::Results::create(
+				results_.begin(), results_.end(), host_, std::to_string(service_));
+		} catch (const std::bad_alloc&) {
+			completion_error =
+				boost::system::errc::make_error_code(boost::system::errc::not_enough_memory);
+		} catch (const std::exception&) {
+			completion_error = boost::asio::error::fault;
+		}
+	}
 	finished_ = true;
 	boost::system::error_code ignored;
 	timer_.cancel(ignored);
 	resolver_.cancel();
 	state_->UnregisterOperation(this);
 	auto handler = std::move(handler_);
-	InvokeHandler(handler, error, error ? DohResolver::Results{} : std::move(results_));
+	InvokeHandler(handler, completion_error, std::move(resolved));
 }
 
 bool DohResolverState::RegisterOperation(const std::shared_ptr<DohOperation>& operation) {

@@ -46,6 +46,13 @@ bool ValidOptions(const DohOptions& options) {
 		options.maxResponseSize > 65535) {
 		return false;
 	}
+	if (!options.connectAddress.empty()) {
+		boost::system::error_code error;
+		boost::asio::ip::make_address(options.connectAddress, error);
+		if (error) {
+			return false;
+		}
+	}
 	for (const auto ch : options.server) {
 		const auto value = static_cast<unsigned char>(ch);
 		if (!((value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
@@ -112,6 +119,11 @@ Result<DohResolver> DohResolver::Make(const Executor& executor, DohOptions optio
 			"invalid DoH options");
 	}
 	try {
+		unsigned short server_port = 0;
+		if (!detail::ParseService(options.port, server_port)) {
+			return MAKE_EC_V(boost::system::errc::make_error_code(boost::system::errc::invalid_argument),
+				"invalid DoH port");
+		}
 		auto ssl_context = std::make_shared<boost::asio::ssl::context>(
 			boost::asio::ssl::context::tls_client);
 		if (options.caFile.empty()) {
@@ -121,7 +133,7 @@ Result<DohResolver> DohResolver::Make(const Executor& executor, DohOptions optio
 		}
 		ssl_context->set_verify_mode(boost::asio::ssl::verify_peer);
 		auto state = std::make_shared<detail::DohResolverState>(
-			executor, std::move(options), std::move(ssl_context));
+			executor, std::move(options), std::move(ssl_context), server_port);
 		return DohResolver(std::move(state));
 	} catch (const boost::system::system_error& error) {
 		return MAKE_EC_V(error.code(), "initializing DoH TLS");

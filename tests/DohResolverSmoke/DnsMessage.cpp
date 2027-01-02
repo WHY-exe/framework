@@ -65,7 +65,7 @@ TEST_CASE("DoH resolver validates options and completes invalid objects", "[doh]
 	net::DohResolver empty_resolver;
 	bool			 completed = false;
 	empty_resolver.async_resolve("example.com", "443",
-		[&completed](boost::system::error_code error, net::DohResolver::Results results) {
+		[&completed](boost::system::error_code error, const net::DohResolver::Results& results) {
 			completed = true;
 			CHECK(error == boost::asio::error::operation_aborted);
 			CHECK(results.empty());
@@ -81,7 +81,7 @@ TEST_CASE("DoH resolver cancel and close abort outstanding work", "[doh][resolve
 
 	bool cancelled = false;
 	resolver.async_resolve("example.com", "80",
-		[&cancelled](boost::system::error_code error, net::DohResolver::Results results) {
+		[&cancelled](boost::system::error_code error, const net::DohResolver::Results& results) {
 			cancelled = true;
 			CHECK(error == boost::asio::error::operation_aborted);
 			CHECK(results.empty());
@@ -94,7 +94,7 @@ TEST_CASE("DoH resolver cancel and close abort outstanding work", "[doh][resolve
 	context.restart();
 	bool closed = false;
 	resolver.async_resolve("example.com", "80",
-		[&closed](boost::system::error_code error, net::DohResolver::Results results) {
+		[&closed](boost::system::error_code error, const net::DohResolver::Results& results) {
 			closed = true;
 			CHECK(error == boost::asio::error::operation_aborted);
 			CHECK(results.empty());
@@ -106,10 +106,33 @@ TEST_CASE("DoH resolver cancel and close abort outstanding work", "[doh][resolve
 
 	bool rejected = false;
 	resolver.async_resolve("example.com", "80",
-		[&rejected](boost::system::error_code error, net::DohResolver::Results results) {
+		[&rejected](boost::system::error_code error, const net::DohResolver::Results& results) {
 			rejected = true;
 			CHECK(error == boost::asio::error::operation_aborted);
 			CHECK(results.empty());
 		});
 	CHECK(rejected);
+}
+
+TEST_CASE("AliDNS DoH resolves www.baidu.com", "[.integration][doh][resolver]") {
+	boost::asio::io_context context;
+	net::DohOptions			options;
+	options.server		   = "dns.alidns.com";
+	options.connectAddress = "223.5.5.5";
+
+	auto created = net::DohResolver::Make(context, options);
+	REQUIRE(created);
+	auto resolver = std::move(created).value();
+
+	boost::system::error_code resolve_error;
+	net::DohResolver::Results results;
+	resolver.async_resolve("www.baidu.com", "443",
+		[&resolve_error, &results](boost::system::error_code error, net::DohResolver::Results endpoints) {
+			resolve_error = error;
+			results		  = std::move(endpoints);
+		});
+	context.run();
+
+	CHECK_FALSE(resolve_error);
+	CHECK_FALSE(results.empty());
 }

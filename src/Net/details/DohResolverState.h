@@ -16,14 +16,16 @@ class DohOperation;
 
 struct DohResolverState {
 	DohResolverState(DohResolver::Executor executorValue, DohOptions optionsValue,
-		std::shared_ptr<boost::asio::ssl::context> sslContextValue)
+		std::shared_ptr<boost::asio::ssl::context> sslContextValue, unsigned short serverPortValue)
 		: executor(std::move(executorValue))
 		, options(std::move(optionsValue))
-		, sslContext(std::move(sslContextValue)) {}
+		, sslContext(std::move(sslContextValue))
+		, serverPort(serverPortValue) {}
 
 	DohResolver::Executor					   executor;
 	DohOptions								   options;
 	std::shared_ptr<boost::asio::ssl::context> sslContext;
+	unsigned short							   serverPort;
 
 	bool RegisterOperation(const std::shared_ptr<DohOperation>& operation);
 	void UnregisterOperation(const DohOperation* operation);

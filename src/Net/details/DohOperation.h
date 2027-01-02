@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace net::detail {
 
@@ -43,7 +44,7 @@ private:
 	std::shared_ptr<DohResolverState>	state_;
 	Strand								strand_;
 	Tcp::resolver						resolver_;
-	Tcp::resolver::results_type			endpoints_;
+	std::vector<Tcp::endpoint>			endpoints_;
 	std::unique_ptr<Stream>				stream_;
 	boost::asio::steady_timer			timer_;
 	std::string							host_;
@@ -53,7 +54,7 @@ private:
 	HttpRequest							request_;
 	std::unique_ptr<HttpResponseParser> parser_;
 	HttpResponse						response_;
-	DohResolver::Results				results_;
+	std::vector<Tcp::endpoint>			results_;
 	std::uint16_t						queryType_ = 1;
 	bool								finished_  = false;
 };
