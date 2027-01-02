@@ -5,6 +5,7 @@ bool FutureConnect();
 bool HandshakeTimeout();
 bool CoroutineEcho();
 bool ThreadPoolExecutor();
+bool CloseWithStoppedContext();
 bool TlsPskEcho();
 bool TlsPskRejectsWrongKey();
 
@@ -26,6 +27,10 @@ TEST_CASE("coroutine echo", "[kcp][coroutine]") {
 
 TEST_CASE("thread pool executor", "[kcp][executor]") {
 	REQUIRE(ThreadPoolExecutor());
+}
+
+TEST_CASE("synchronous close with stopped context", "[kcp][close]") {
+	REQUIRE(CloseWithStoppedContext());
 }
 
 TEST_CASE("TLS 1.3 PSK encrypted echo", "[kcp][tls][psk]") {

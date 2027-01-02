@@ -1,8 +1,8 @@
 #pragma once
 
 #include "../KcpListener.h"
-#include "KcpFec.h"
 #include "KcpHandshake.h"
+#include "KcpPacketPipeline.h"
 #include "KcpReceiveQueue.h"
 #include "KcpSendQueue.h"
 #include "KcpTlsHandler.h"
@@ -56,7 +56,7 @@ struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	using SendHandler	   = KcpSocket::SendHandler;
 	using ReceiveHandler   = KcpSocket::ReceiveHandler;
 	using ConnectHandler   = std::function<void(boost::system::error_code)>;
-	using OutputCompletion = std::function<void(boost::system::error_code)>;
+	using OutputCompletion = KcpPacketPipeline::OutputCompletion;
 
 	KcpSocketState(KcpExecutor executor, std::uint32_t conversation, KcpOptions options, bool clientSide);
 	KcpSocketState(const KcpSocketState&)			 = delete;
@@ -76,7 +76,6 @@ struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	void Update();
 	void DrainMessages();
 	bool Input(const char* data, std::size_t size);
-	bool InputKcp(const char* data, std::size_t size);
 	void HandleKcpOutput(const char* data, std::size_t size);
 	void Close(const boost::system::error_code& reason = {});
 
@@ -87,7 +86,7 @@ struct KcpSocketState : std::enable_shared_from_this<KcpSocketState> {
 	Udp::endpoint													remote;
 	std::uint32_t													conversation;
 	KcpOptions														options;
-	KcpFec															fec;
+	KcpPacketPipeline												packetPipeline;
 	bool															transportConnecting	 = false;
 	bool															transportReady		 = false;
 	bool															clientSide			 = false;

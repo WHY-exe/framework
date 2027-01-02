@@ -1,4 +1,5 @@
 #include "InvokeHandler.h"
+#include "KcpFec.h"
 #include "KcpState.h"
 
 #include <fec.h>

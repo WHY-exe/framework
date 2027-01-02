@@ -41,7 +41,7 @@ bool ConfigureKcp(const std::shared_ptr<KcpSocketState>& state) {
 	if (!state->kcp) {
 		return false;
 	}
-	if (!state->fec.IsValid()) {
+	if (!state->packetPipeline.IsValid()) {
 		ikcp_release(state->kcp);
 		state->kcp = nullptr;
 		return false;
@@ -86,7 +86,7 @@ KcpSocketState::KcpSocketState(KcpExecutor executor_, std::uint32_t conversation
 	, handshakeTimer(executor)
 	, conversation(conversation_)
 	, options(std::move(options_))
-	, fec(options.fecDataShards, options.fecParityShards)
+	, packetPipeline(options.fecDataShards, options.fecParityShards)
 	, clientSide(clientSide_)
 	, handshake(
 		  clientSide_,
@@ -318,62 +318,31 @@ bool KcpSocketState::Input(const char* data, std::size_t size) {
 	if (!open.load() || !kcp) {
 		return false;
 	}
-	if (fec.IsFecPacket(data, size)) {
-		const auto result = fec.Decode(data, size, CurrentMilliseconds(),
-			[this](const std::uint8_t* packet, std::size_t packetSize) {
-				InputKcp(reinterpret_cast<const char*>(packet), packetSize);
-				return 0;
-			});
-		if (result < 0) {
-			Close(boost::system::errc::make_error_code(boost::system::errc::io_error));
-		}
-		return result == 0;
-	}
-	return InputKcp(data, size);
-}
-
-bool KcpSocketState::InputKcp(const char* data, std::size_t size) {
-	if (size > static_cast<std::size_t>(std::numeric_limits<long>::max())) {
-		return false;
-	}
-	const bool accepted = ikcp_input(kcp, data, static_cast<long>(size)) == 0;
-	if (accepted) {
-		Update();
-	}
-	return accepted;
+	return packetPipeline.Input(
+		kcp, data, size, CurrentMilliseconds(),
+		[this] { Update(); },
+		[this](const boost::system::error_code& error) { Close(error); });
 }
 
 void KcpSocketState::HandleKcpOutput(const char* data, std::size_t size) {
-	if (!open.load() || !kcp || !output) {
+	if (!open.load()) {
 		return;
 	}
-	auto operations = sendQueue.TrackOutput(data, size, kcp->snd_una);
-
-	auto	   weak				  = weak_from_this();
-	auto	   pending_operations = std::make_shared<std::vector<std::shared_ptr<KcpSendOperation>>>(std::move(operations));
-	const auto result			  = fec.Encode(data, size,
-					[weak, pending_operations](const std::uint8_t* packet, std::size_t packetSize) {
-			auto state = weak.lock();
-			if (!state || !state->open.load() || !state->output) {
-				return -1;
+	auto weak = weak_from_this();
+	packetPipeline.HandleOutput(
+		kcp, data, size, sendQueue, output,
+		[weak](const std::vector<KcpPacketPipeline::Operation>& operations,
+			const boost::system::error_code&					error) {
+			if (auto state = weak.lock()) {
+				KcpExecutionScope scope(state.get());
+				state->sendQueue.CompleteOutput(operations, error);
 			}
-			for (const auto& operation : *pending_operations) {
-				++operation->pending_datagrams;
+		},
+		[weak](const boost::system::error_code& error) {
+			if (auto state = weak.lock()) {
+				state->Close(error);
 			}
-			state->output(reinterpret_cast<const char*>(packet), packetSize,
-							[weak, pending_operations](const boost::system::error_code& error) {
-					if (auto output_state = weak.lock()) {
-						KcpExecutionScope scope(output_state.get());
-						output_state->sendQueue.CompleteOutput(*pending_operations, error);
-					}
-				});
-			return 0;
 		});
-	if (result != 0) {
-		const auto error = boost::system::errc::make_error_code(boost::system::errc::io_error);
-		sendQueue.CompleteOutput(*pending_operations, error);
-		Close(error);
-	}
 }
 
 void KcpSocketState::Close(const boost::system::error_code& reason) {
