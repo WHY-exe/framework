@@ -2,7 +2,7 @@
 
 #include "details/DohDnsMessage.h"
 #include "details/DohResolverState.h"
-#include "details/InvokeHandler.h"
+#include "../details/InvokeHandler.h"
 
 #include <boost/asio/ssl/context.hpp>
 

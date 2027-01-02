@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Net/DohResolver.h"
+#include "Net/Doh/DohResolver.h"
 
 #include <boost/asio/ssl/context.hpp>
 

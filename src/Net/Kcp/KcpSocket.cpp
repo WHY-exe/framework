@@ -1,5 +1,5 @@
 #include "KcpSocket.h"
-#include "details/InvokeHandler.h"
+#include "../details/InvokeHandler.h"
 #include "details/KcpClose.h"
 #include "details/KcpState.h"
 

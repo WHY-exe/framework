@@ -1,5 +1,5 @@
-#include "Net/DohResolver.h"
-#include "Net/details/DohDnsMessage.h"
+#include "Net/Doh/DohResolver.h"
+#include "Net/Doh/details/DohDnsMessage.h"
 
 #include <catch2/catch_test_macros.hpp>
 

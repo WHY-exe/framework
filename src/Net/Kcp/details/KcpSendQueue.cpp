@@ -1,5 +1,5 @@
 #include "KcpSendQueue.h"
-#include "InvokeHandler.h"
+#include "../../details/InvokeHandler.h"
 
 #include <algorithm>
 #include <utility>

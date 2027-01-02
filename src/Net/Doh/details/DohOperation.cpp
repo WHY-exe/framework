@@ -1,7 +1,7 @@
 #include "DohOperation.h"
 
 #include "DohDnsMessage.h"
-#include "InvokeHandler.h"
+#include "../../details/InvokeHandler.h"
 
 #include <boost/asio/bind_executor.hpp>
 #include <boost/asio/connect.hpp>
